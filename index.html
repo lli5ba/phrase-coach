@@ -2,6 +2,8 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; manifest-src 'self'; connect-src https://api.github.com; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Phrase Coach</title>
 <link rel="stylesheet" href="styles.css">
@@ -32,6 +34,8 @@
       <div><b id="stLearning">0</b><span>Learning</span></div>
       <div><b id="stMastered">0</b><span>Mastered</span></div>
     </div>
+
+    <div id="syncLine" class="syncline muted"></div>
 
     <div class="card" id="card">
       <div class="meta"><span id="cat" class="chip hidden"></span><span id="left"></span></div>
@@ -102,6 +106,27 @@
         <button id="btnTestMic">Test microphone</button>
       </div>
       <div id="micTest" class="muted"></div>
+      <hr>
+      <h3>Sync between devices</h3>
+      <div id="syncOff">
+        <p class="muted">Keeps your progress in a secret Gist on your GitHub account, so your laptop and phone stay in step. Do this once on each device.</p>
+        <ol class="muted">
+          <li><a href="https://github.com/settings/tokens/new?scopes=gist&amp;description=Phrase%20Coach%20sync" target="_blank" rel="noopener noreferrer">Create a GitHub token</a> with only the <b>gist</b> box ticked (it's pre-ticked). Pick an expiry you're comfortable with.</li>
+          <li>Copy the token and paste it below. Use the same token on your phone, or make a second one.</li>
+        </ol>
+        <label>GitHub token
+          <input type="password" id="syncToken" autocomplete="off" spellcheck="false" placeholder="ghp_…">
+        </label>
+        <div class="row"><button id="btnSyncConnect" class="primary">Connect</button></div>
+        <div id="syncHelp" class="muted"></div>
+      </div>
+      <div id="syncOn" class="hidden">
+        <p id="syncState" class="muted"></p>
+        <div class="row">
+          <button id="btnSyncNow">Sync now</button>
+          <button id="btnSyncOff">Disconnect this device</button>
+        </div>
+      </div>
       <hr>
       <div class="row">
         <button id="btnExport">Export progress</button>

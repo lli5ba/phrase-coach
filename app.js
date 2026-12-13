@@ -208,6 +208,7 @@ function buildSession(extra = false) {
 }
 
 function finishCard(item, res) {
+  scheduleSync();
   if (queue[0] === item) queue.shift();
   else queue = queue.filter((x) => x !== item);
   if (!res || res.skip) { renderStats(); return; }
@@ -349,6 +350,7 @@ async function sessionDone(my) {
   $('en').textContent = reviewed ? 'Session complete!' : 'Nothing left to practice.';
   $('note').textContent = reviewed ? `${reviewed} phrases practiced · ${firstTry} right on the first try` : '';
   setStatus('Press Start for another round');
+  syncNow();
   if (reviewed) await say(my, `Session complete. ${firstTry} out of ${reviewed} on the first try. Nice work.`, 'en');
 }
 
@@ -517,7 +519,7 @@ function renderPhrases() {
   for (const c of cats) {
     const g = document.createElement('div');
     g.className = 'group';
-    g.innerHTML = `<h3>${c}</h3>`;
+    g.innerHTML = `<h3>${esc(c)}</h3>`;
     for (const p of deck.phrases.filter((x) => x.cat === c)) {
       const row = document.createElement('div');
       row.className = 'prow';
@@ -597,14 +599,17 @@ function bindSettings() {
       const data = JSON.parse(await f.text());
       if (data.deck !== deck.code || typeof data.progress !== 'object') throw new Error('Not a progress file for this language');
       progress = data.progress; disabledCats = data.disabledCats || [];
+      progress = cleanProgress(progress);
       saveProgress(); saveCats(); queue = []; renderAll();
+      if (syncCfg.token) syncNow({ overwrite: true });
       alert('Progress imported.');
     } catch (err) { alert('Import failed: ' + err.message); }
     e.target.value = '';
   };
   $('btnReset').onclick = () => {
-    if (!confirm('Erase all progress for this language? This cannot be undone.')) return;
+    if (!confirm(syncCfg.token ? 'Erase all progress for this language on every synced device? This cannot be undone.' : 'Erase all progress for this language? This cannot be undone.')) return;
     stopActivity(); progress = {}; queue = []; cur = null; saveProgress(); clearCard();
+    if (syncCfg.token) syncNow({ overwrite: true });
     $('en').textContent = 'Press Start, then answer out loud in Japanese.';
     renderAll();
   };
@@ -620,6 +625,156 @@ document.querySelectorAll('.tab').forEach((b) => {
 
 function renderAll() { renderStats(); renderPhrases(); renderSettings(); }
 
+
+// ---------- sync between devices (secret GitHub Gist) ----------
+// The token lives only in this browser's localStorage and is only ever sent to api.github.com.
+// It needs nothing but the "gist" scope. Remote data is validated before use.
+const SYNC_KEY = 'phrasecoach.sync';
+const GIST_FILE = 'phrase-coach-progress.json';
+const GIST_DESC = 'Phrase Coach progress (synced)';
+let syncCfg = load(SYNC_KEY, { token: '', gistId: '', lastSync: 0 });
+const saveSync = () => localStorage.setItem(SYNC_KEY, JSON.stringify(syncCfg));
+let syncing = false, syncTimer = null, syncMsg = '';
+
+async function ghApi(path, opts = {}) {
+  const r = await fetch('https://api.github.com' + path, {
+    method: opts.method || 'GET',
+    headers: {
+      Authorization: 'Bearer ' + syncCfg.token,
+      Accept: 'application/vnd.github+json',
+      'X-GitHub-Api-Version': '2022-11-28',
+      ...(opts.body ? { 'Content-Type': 'application/json' } : {}),
+    },
+    body: opts.body ? JSON.stringify(opts.body) : undefined,
+    cache: 'no-store',
+    referrerPolicy: 'no-referrer',
+  });
+  if (r.status === 401) throw new Error('token rejected (expired or revoked?)');
+  if (r.status === 403 || r.status === 404) throw new Error('token lacks gist access');
+  if (!r.ok) throw new Error('GitHub error ' + r.status);
+  return r.json();
+}
+
+// Only keep well-formed records: known numeric fields, short string alternatives, known phrase ids.
+function cleanRecord(x) {
+  if (!x || typeof x !== 'object') return null;
+  const num = (v, lo, hi, d) => (typeof v === 'number' && isFinite(v) ? Math.min(hi, Math.max(lo, v)) : d);
+  return {
+    reps: num(x.reps, 0, 1000, 0), ef: num(x.ef, 1.3, 5, 2.5), interval: num(x.interval, 0, 36500, 0),
+    due: num(x.due, 0, 1e13, 0), seen: num(x.seen, 0, 1e6, 0), lapses: num(x.lapses, 0, 1e6, 0),
+    last: num(x.last, 0, 1e13, 0),
+    alts: Array.isArray(x.alts) ? x.alts.filter((a) => typeof a === 'string' && a.length <= 60 && !/[<>&"'`\\]/.test(a)).slice(0, 10) : [],
+  };
+}
+function cleanProgress(obj) {
+  const out = {};
+  if (!obj || typeof obj !== 'object') return out;
+  for (const [id, rec] of Object.entries(obj)) {
+    if (!Object.prototype.hasOwnProperty.call(byId, id)) continue;
+    const c = cleanRecord(rec);
+    if (c) out[id] = c;
+  }
+  return out;
+}
+// Per phrase, the most recently practiced copy wins; learned alternatives are combined.
+function mergeProgress(local, remote) {
+  const out = {};
+  for (const id of new Set([...Object.keys(local), ...Object.keys(remote)])) {
+    const a = local[id], b = remote[id];
+    if (!a || !b) { out[id] = a || b; continue; }
+    const win = (b.last || 0) > (a.last || 0) ? b : a;
+    out[id] = { ...win, alts: [...new Set([...(a.alts || []), ...(b.alts || [])])].slice(0, 10) };
+  }
+  return out;
+}
+
+async function findOrCreateGist() {
+  if (syncCfg.gistId) return syncCfg.gistId;
+  for (let page = 1; page <= 5; page++) {
+    const list = await ghApi(`/gists?per_page=100&page=${page}`);
+    const g = list.find((x) => x.files && x.files[GIST_FILE]);
+    if (g) return g.id;
+    if (list.length < 100) break;
+  }
+  const g = await ghApi('/gists', {
+    method: 'POST',
+    body: { description: GIST_DESC, public: false, files: { [GIST_FILE]: { content: JSON.stringify({ version: 1, decks: {} }) } } },
+  });
+  return g.id;
+}
+
+async function syncNow({ overwrite = false } = {}) {
+  if (!syncCfg.token || syncing) return;
+  syncing = true;
+  setSyncMsg('Syncing…');
+  try {
+    let id;
+    try { id = await findOrCreateGist(); syncCfg.gistId = id; }
+    catch (e) { throw e; }
+    let gist;
+    try { gist = await ghApi('/gists/' + encodeURIComponent(id)); }
+    catch (e) { syncCfg.gistId = ''; saveSync(); throw e; } // gist deleted? look again next time
+    let remote = { version: 1, decks: {} };
+    const f = gist.files && gist.files[GIST_FILE];
+    if (f && typeof f.content === 'string' && f.content.length < 2e6) {
+      try { const parsed = JSON.parse(f.content); if (parsed && typeof parsed === 'object') remote = parsed; } catch {}
+    }
+    if (!remote.decks || typeof remote.decks !== 'object') remote.decks = {};
+    const remoteProg = cleanProgress(remote.decks[deck.code]?.progress);
+    const merged = overwrite ? cleanProgress(progress) : mergeProgress(cleanProgress(progress), remoteProg);
+    progress = merged;
+    saveProgress();
+    const out = JSON.stringify({ ...remote, version: 1, updated: Date.now(), decks: { ...remote.decks, [deck.code]: { progress: merged } } });
+    if (overwrite || JSON.stringify(merged) !== JSON.stringify(remoteProg)) {
+      await ghApi('/gists/' + encodeURIComponent(id), { method: 'PATCH', body: { files: { [GIST_FILE]: { content: out } } } });
+    }
+    syncCfg.lastSync = Date.now();
+    saveSync();
+    setSyncMsg('');
+    renderStats();
+  } catch (e) {
+    setSyncMsg('Sync failed: ' + e.message);
+  } finally {
+    syncing = false;
+    renderSync();
+  }
+}
+function scheduleSync(ms = 5000) {
+  if (!syncCfg.token) return;
+  clearTimeout(syncTimer);
+  syncTimer = setTimeout(() => syncNow(), ms);
+}
+function setSyncMsg(t) { syncMsg = t; renderSync(); }
+function renderSync() {
+  const on = !!syncCfg.token;
+  $('syncOff').classList.toggle('hidden', on);
+  $('syncOn').classList.toggle('hidden', !on);
+  const when = syncCfg.lastSync ? new Date(syncCfg.lastSync).toLocaleString([], { dateStyle: 'short', timeStyle: 'short' }) : 'not yet';
+  $('syncState').textContent = syncMsg || `Connected · last synced ${when}`;
+  $('syncLine').textContent = on ? (syncMsg || `Synced ${when}`) : '';
+}
+function bindSync() {
+  $('btnSyncConnect').onclick = async () => {
+    const t = $('syncToken').value.trim();
+    $('syncToken').value = '';
+    if (!/^(ghp_|github_pat_)[A-Za-z0-9_]{20,}$/.test(t)) { setSyncMsg(''); $('syncHelp').textContent = "That doesn't look like a GitHub token."; return; }
+    syncCfg = { token: t, gistId: '', lastSync: 0 };
+    saveSync();
+    $('syncHelp').textContent = '';
+    await syncNow();
+    if (!syncCfg.lastSync) { syncCfg = { token: '', gistId: '', lastSync: 0 }; saveSync(); $('syncHelp').textContent = syncMsg; syncMsg = ''; renderSync(); }
+  };
+  $('btnSyncNow').onclick = () => syncNow();
+  $('btnSyncOff').onclick = () => {
+    if (!confirm('Disconnect sync on this device? Your progress stays here and in the Gist.')) return;
+    syncCfg = { token: '', gistId: '', lastSync: 0 }; saveSync(); syncMsg = ''; renderSync();
+  };
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible' && !running) syncNow();
+    if (document.visibilityState === 'hidden') { clearTimeout(syncTimer); syncNow(); }
+  });
+}
+
 // ---------- init ----------
 $('langName').textContent = `· ${deck.name}`;
 const problems = [];
@@ -629,7 +784,10 @@ if (location.protocol === 'file:') problems.push('Open this through a local serv
 if (problems.length) { $('support').innerHTML = problems.map(esc).join('<br>'); $('support').classList.remove('hidden'); }
 if ('speechSynthesis' in window) { loadVoices(); speechSynthesis.onvoiceschanged = loadVoices; }
 bindSettings();
+bindSync();
 renderAll();
+renderSync();
+if (syncCfg.token) syncNow();
 
 // exposed for debugging in the console
 window.phraseCoach = { matchScore: (text, id) => matchScore([text], byId[id]), deck, progress: () => progress };

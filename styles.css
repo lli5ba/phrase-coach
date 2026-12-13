@@ -117,3 +117,9 @@ button.danger { color: var(--bad); }
 .filebtn { position: relative; overflow: hidden; display: inline-block !important; font-weight: 400 !important; padding: 12px 14px; border-radius: 12px; border: 1px solid var(--line); background: var(--surface); cursor: pointer; }
 .filebtn input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
 hr { border: 0; border-top: 1px solid var(--line); width: 100%; }
+
+.syncline { font-size: .8rem; text-align: right; margin: -8px 0 8px; min-height: 1em; }
+.form h3 { margin: 0; }
+.form ol { margin: 0; padding-left: 20px; }
+.form input[type=password] { font: inherit; padding: 8px 10px; border-radius: 10px; border: 1px solid var(--line); background: var(--surface); color: var(--text); }
+.form a { color: var(--accent); }
