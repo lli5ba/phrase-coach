@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Phrase Coach</title>
+<link rel="stylesheet" href="styles.css">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/icon-180.png">
+<meta name="theme-color" content="#c8382f">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Phrases">
+</head>
+<body>
+<header>
+  <div class="brand">Phrase Coach <span id="langName"></span></div>
+  <nav>
+    <button class="tab active" data-tab="practice">Practice</button>
+    <button class="tab" data-tab="phrases">Phrases</button>
+    <button class="tab" data-tab="settings">Settings</button>
+  </nav>
+</header>
+
+<main>
+  <section id="tab-practice" class="panel active">
+    <div id="support" class="warn hidden"></div>
+
+    <div class="stats">
+      <div><b id="stDue">0</b><span>Due</span></div>
+      <div><b id="stNew">0</b><span>New</span></div>
+      <div><b id="stLearning">0</b><span>Learning</span></div>
+      <div><b id="stMastered">0</b><span>Mastered</span></div>
+    </div>
+
+    <div class="card" id="card">
+      <div class="meta"><span id="cat" class="chip hidden"></span><span id="left"></span></div>
+      <div id="en" class="en">Press Start, then answer out loud in Japanese.</div>
+      <div id="note" class="note"></div>
+      <div id="hint" class="hint hidden"></div>
+      <div id="answer" class="answer hidden">
+        <div id="ja" class="ja"></div>
+        <div id="kana" class="kana"></div>
+        <div id="romaji" class="romaji"></div>
+      </div>
+      <div class="statusrow"><span id="mic" class="mic"></span><span id="status">Ready</span></div>
+      <div id="heard" class="heard"></div>
+    </div>
+
+    <div class="controls">
+      <button id="btnStart" class="primary big">Start</button>
+      <button id="btnRight" disabled title="Enter">I said it right</button>
+      <button id="btnReveal" disabled title="R">Reveal</button>
+      <button id="btnSkip" disabled title="→">Skip</button>
+    </div>
+
+    <details class="tips">
+      <summary>Hands-free commands &amp; tips</summary>
+      <ul>
+        <li>Say <b>もう一回</b> <i>(mō ikkai)</i> to hear the English prompt again.</li>
+        <li>Say <b>わからない</b> <i>(wakaranai)</i> to hear the answer.</li>
+        <li>Say <b>スキップ</b> <i>(sukippu)</i> to skip, <b>ストップ</b> <i>(sutoppu)</i> to pause.</li>
+        <li>Miss once: try again. Miss twice: you hear the first word slowly. Miss three times: you hear the whole phrase and repeat it.</li>
+        <li>If it marks you wrong but you were right, tap <b>I said it right</b>. It remembers what it heard and accepts it next time.</li>
+        <li>Earbuds with a mic make recognition much more reliable, and stop the app from hearing itself.</li>
+        <li>Keys: Space start/pause · Enter I said it right · R reveal · → skip.</li>
+      </ul>
+    </details>
+  </section>
+
+  <section id="tab-phrases" class="panel">
+    <p class="muted">Untick a category to leave it out of practice. Tap ▶ to hear a phrase.</p>
+    <div id="catToggles" class="cattoggles"></div>
+    <div id="phraseList"></div>
+  </section>
+
+  <section id="tab-settings" class="panel">
+    <div class="form">
+      <label>New phrases per session
+        <input type="number" id="sNew" min="0" max="50">
+      </label>
+      <label>Answer checking
+        <select id="sStrict">
+          <option value="0.65">Lenient</option>
+          <option value="0.8">Normal</option>
+          <option value="0.92">Strict</option>
+        </select>
+      </label>
+      <label>Japanese voice <select id="sJaVoice"></select></label>
+      <label>English voice <select id="sEnVoice"></select></label>
+      <label>Speaking speed <span id="sRateVal"></span>
+        <input type="range" id="sRate" min="0.6" max="1.3" step="0.05">
+      </label>
+      <label>Seconds to answer <span id="sListenVal"></span>
+        <input type="range" id="sListen" min="4" max="15" step="1">
+      </label>
+      <label class="check"><input type="checkbox" id="sRomaji"> Show romaji</label>
+      <label class="check"><input type="checkbox" id="sEcho"> Say the phrase back after a correct answer</label>
+      <div class="row">
+        <button id="btnTestVoice">Test voices</button>
+        <button id="btnTestMic">Test microphone</button>
+      </div>
+      <div id="micTest" class="muted"></div>
+      <hr>
+      <div class="row">
+        <button id="btnExport">Export progress</button>
+        <label class="filebtn">Import progress<input type="file" id="fileImport" accept="application/json"></label>
+        <button id="btnReset" class="danger">Reset progress</button>
+      </div>
+    </div>
+  </section>
+</main>
+
+<script src="decks/ja.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
