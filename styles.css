@@ -65,6 +65,8 @@ main { max-width: 760px; margin: 0 auto; padding: 20px; }
 .meta { display: flex; justify-content: space-between; color: var(--muted); font-size: .9rem; }
 .chip { background: var(--bg); padding: 2px 10px; border-radius: 99px; }
 .en { font-size: clamp(1.8rem, 6vw, 2.8rem); font-weight: 700; line-height: 1.15; }
+.ctx { font-size: 1.15rem; }
+.ctxja { font-weight: 700; font-size: 1.3rem; }
 .note { color: var(--muted); font-size: 1.05rem; min-height: 1.2em; }
 .hint { color: var(--hint); font-size: 1.6rem; font-weight: 600; }
 .answer { margin-top: 6px; }

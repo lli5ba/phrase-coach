@@ -243,6 +243,15 @@ async function hear(my, ph) {
   return { kind: commandOf(alts) || 'wrong' };
 }
 
+// Someone asks in Japanese (if the phrase has a context question), then the English you should say.
+async function prompt(my, ph) {
+  if (ph.ctx) {
+    await say(my, ph.ctx.ja, 'ja');
+    await wait(my, 250);
+  }
+  await say(my, ph.en, 'en');
+}
+
 function hintText(ph) {
   const s = segs(ph.ja);
   if (s.length > 1) return s[0];
@@ -255,13 +264,13 @@ async function runCard(item, my) {
   cur = { item, ph, attempt: 0, lastHeard: null };
   showCard(ph);
   setStatus('Listen…');
-  await say(my, ph.en, 'en');
+  await prompt(my, ph);
   let repeats = 0;
   for (;;) {
     setStatus(cur.attempt ? 'Your turn — try again' : 'Your turn — say it in Japanese');
     const r = await hear(my, ph);
     if (r.kind === 'correct') return onCorrect(my, ph, cur.attempt);
-    if (r.kind === 'repeat' && repeats < 3) { repeats++; setStatus('Again…'); await say(my, ph.en, 'en'); continue; }
+    if (r.kind === 'repeat' && repeats < 3) { repeats++; setStatus('Again…'); await prompt(my, ph); continue; }
     if (r.kind === 'skip') { setStatus('Skipped'); return { skip: true }; }
     if (r.kind === 'stop') { pause(); throw new Cancelled(); }
     if (r.kind === 'giveup') return revealPath(my, ph);
@@ -430,6 +439,7 @@ function flash(kind) {
 }
 function clearCard() {
   $('cat').classList.add('hidden');
+  $('ctx').classList.add('hidden');
   $('note').textContent = '';
   $('hint').classList.add('hidden');
   $('answer').classList.add('hidden');
@@ -440,6 +450,8 @@ function showCard(ph) {
   clearCard();
   $('cat').textContent = ph.cat;
   $('cat').classList.remove('hidden');
+  $('ctx').innerHTML = ph.ctx ? `They ask: <span class="ctxja">${esc(ph.ctx.ja)}</span> <span class="muted">(${esc(ph.ctx.en)})</span>` : '';
+  $('ctx').classList.toggle('hidden', !ph.ctx);
   $('en').textContent = ph.en;
   $('note').textContent = ph.note || '';
   $('left').textContent = `${queue.length} left`;
@@ -514,7 +526,7 @@ function renderPhrases() {
       btn.className = 'play'; btn.textContent = '▶'; btn.title = 'Play';
       btn.onclick = () => { speechSynthesis.cancel(); speak(bars(p.ja), 'ja'); };
       const mid = document.createElement('div');
-      mid.innerHTML = `<div>${esc(p.en)}${p.note ? ` <span class="muted">(${esc(p.note)})</span>` : ''}</div>
+      mid.innerHTML = `${p.ctx ? `<div class="muted">They ask: ${esc(p.ctx.ja)} (${esc(p.ctx.en)})</div>` : ''}<div>${esc(p.en)}${p.note ? ` <span class="muted">(${esc(p.note)})</span>` : ''}</div>
         <div class="pj">${esc(bars(p.ja))}</div>
         <div class="pr">${esc(segs(p.romaji).join(' '))}</div>`;
       const chip = document.createElement('span');
