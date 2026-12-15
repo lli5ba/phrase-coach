@@ -27,6 +27,22 @@ const byId = Object.fromEntries(deck.phrases.map((p) => [p.id, p]));
 const cats = [...new Set(deck.phrases.map((p) => p.cat))];
 const enabledPhrases = () => deck.phrases.filter((p) => !disabledCats.includes(p.cat));
 
+// Sets: each category is cut into sets of about 10, in deck order (easiest first).
+const SET_SIZE = 10;
+const sets = [];
+for (const c of cats) {
+  const ps = deck.phrases.filter((p) => p.cat === c);
+  const n = Math.max(1, Math.round(ps.length / SET_SIZE));
+  for (let i = 0; i < n; i++) {
+    const part = ps.slice(Math.floor(i * ps.length / n), Math.floor((i + 1) * ps.length / n));
+    sets.push({ id: `s${sets.length + 1}`, num: sets.length + 1, cat: c, label: n > 1 ? `${c} ${i + 1}` : c, ids: part.map((p) => p.id) });
+  }
+}
+const setById = Object.fromEntries(sets.map((x) => [x.id, x]));
+let focus = load(KEY + '.focus', '');
+if (!setById[focus]) focus = '';
+const saveFocus = () => localStorage.setItem(KEY + '.focus', JSON.stringify(focus));
+
 function prog(id) {
   return progress[id] || (progress[id] = { reps: 0, ef: 2.5, interval: 0, due: 0, seen: 0, lapses: 0, alts: [] });
 }
@@ -191,6 +207,14 @@ async function say(my, text, lang, rate) { check(my); await speak(text, lang, ra
 
 function buildSession(extra = false) {
   const now = Date.now();
+  if (focus) {
+    // A chosen set: practice every phrase in it, the ones that need it most first.
+    const rank = (id) => { const p = progress[id]; return !p?.seen ? 1 : p.due <= now ? 0 : 2; };
+    const ids = setById[focus].ids.slice().sort((a, b) => rank(a) - rank(b) || (progress[a]?.due || 0) - (progress[b]?.due || 0));
+    queue = ids.map((id) => ({ id, graded: false }));
+    session = { reviewed: 0, firstTry: 0 };
+    return;
+  }
   const pool = enabledPhrases();
   const due = pool.filter((p) => progress[p.id]?.seen && progress[p.id].due <= now)
     .sort((a, b) => progress[a.id].due - progress[b.id].due);
@@ -349,7 +373,8 @@ async function sessionDone(my) {
   const { reviewed, firstTry } = session;
   $('en').textContent = reviewed ? 'Session complete!' : 'Nothing left to practice.';
   $('note').textContent = reviewed ? `${reviewed} phrases practiced · ${firstTry} right on the first try` : '';
-  setStatus('Press Start for another round');
+  setStatus(focus ? 'Press Start to go through this set again, or pick the next set above' : 'Press Start for another round');
+  renderFocus();
   syncNow();
   if (reviewed) await say(my, `Session complete. ${firstTry} out of ${reviewed} on the first try. Nice work.`, 'en');
 }
@@ -501,6 +526,52 @@ function renderStats() {
   setRunningUI();
 }
 
+function setCounts(x) {
+  const c = { new: 0, learning: 0, known: 0, mastered: 0 };
+  x.ids.forEach((id) => c[statusOf(id)]++);
+  return c;
+}
+// "I know these": mark the set as known so new phrases come from later sets.
+// They still come back for a quick review in a week.
+function skipSet(x) {
+  const now = Date.now();
+  for (const id of x.ids) {
+    if (progress[id]?.seen) continue;
+    Object.assign(prog(id), { reps: 3, interval: 7, due: now + 7 * DAY, seen: 1, last: now });
+  }
+  afterSetChange();
+}
+function resetSet(x) {
+  if (!confirm(`Clear progress for "${x.label}"? Its phrases become new again (on every synced device).`)) return;
+  x.ids.forEach((id) => delete progress[id]);
+  afterSetChange(true);
+}
+function afterSetChange(overwrite = false) {
+  saveProgress();
+  if (!running) queue = [];
+  renderStats(); renderPhrases(); renderFocus();
+  if (overwrite) syncNow({ overwrite: true }); else scheduleSync();
+}
+function setFocus(id) {
+  focus = setById[id] ? id : '';
+  saveFocus();
+  if (running) stopActivity();
+  queue = []; cur = null; clearCard();
+  setStatus(focus ? `Practicing ${setById[focus].label}. Press Start.` : 'Smart mix. Press Start.');
+  renderFocus(); renderStats();
+}
+function renderFocus() {
+  const sel = $('focusSel');
+  sel.innerHTML = '';
+  const add = (v, t) => { const o = document.createElement('option'); o.value = v; o.textContent = t; o.selected = v === focus; sel.append(o); };
+  add('', 'Smart mix (reviews + new)');
+  for (const x of sets) {
+    const c = setCounts(x);
+    const done = c.known + c.mastered;
+    add(x.id, `Set ${x.num}: ${x.label} (${done}/${x.ids.length} known)`);
+  }
+}
+
 function renderPhrases() {
   $('catToggles').innerHTML = '';
   for (const c of cats) {
@@ -516,11 +587,26 @@ function renderPhrases() {
   }
   const list = $('phraseList');
   list.innerHTML = '';
-  for (const c of cats) {
+  for (const x of sets) {
     const g = document.createElement('div');
     g.className = 'group';
-    g.innerHTML = `<h3>${esc(c)}</h3>`;
-    for (const p of deck.phrases.filter((x) => x.cat === c)) {
+    const head = document.createElement('div');
+    head.className = 'sethead';
+    const c = setCounts(x);
+    const h = document.createElement('h3');
+    h.textContent = `Set ${x.num}: ${x.label}`;
+    const sub = document.createElement('span');
+    sub.className = 'muted';
+    sub.textContent = `${c.known + c.mastered}/${x.ids.length} known · ${c.new} new`;
+    const acts = document.createElement('div');
+    acts.className = 'setacts';
+    const mk = (t, fn, cls) => { const b = document.createElement('button'); b.textContent = t; b.onclick = fn; if (cls) b.className = cls; acts.append(b); return b; };
+    mk(focus === x.id ? 'Practicing' : 'Practice', () => { setFocus(x.id); showTab('practice'); }, focus === x.id ? 'primary' : '');
+    if (c.new) mk('I know these', () => skipSet(x));
+    else mk('Reset', () => resetSet(x), 'danger');
+    head.append(h, sub, acts);
+    g.append(head);
+    for (const p of x.ids.map((id) => byId[id])) {
       const row = document.createElement('div');
       row.className = 'prow';
       const s = statusOf(p.id);
@@ -615,15 +701,17 @@ function bindSettings() {
   };
 }
 
-document.querySelectorAll('.tab').forEach((b) => {
-  b.onclick = () => {
-    document.querySelectorAll('.tab').forEach((x) => x.classList.toggle('active', x === b));
-    document.querySelectorAll('.panel').forEach((p) => p.classList.toggle('active', p.id === `tab-${b.dataset.tab}`));
-    if (b.dataset.tab === 'phrases') renderPhrases();
-  };
-});
+function showTab(name) {
+  document.querySelectorAll('.tab').forEach((x) => x.classList.toggle('active', x.dataset.tab === name));
+  document.querySelectorAll('.panel').forEach((p) => p.classList.toggle('active', p.id === `tab-${name}`));
+  if (name === 'phrases') renderPhrases();
+  if (name === 'practice') renderFocus();
+  window.scrollTo(0, 0);
+}
+document.querySelectorAll('.tab').forEach((b) => { b.onclick = () => showTab(b.dataset.tab); });
+$('focusSel').onchange = (e) => setFocus(e.target.value);
 
-function renderAll() { renderStats(); renderPhrases(); renderSettings(); }
+function renderAll() { renderStats(); renderPhrases(); renderSettings(); renderFocus(); }
 
 
 // ---------- sync between devices (secret GitHub Gist) ----------
