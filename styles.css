@@ -130,3 +130,5 @@ hr { border: 0; border-top: 1px solid var(--line); width: 100%; }
 .sethead h3 { margin: 0; }
 .setacts { margin-left: auto; display: flex; gap: 6px; }
 .setacts button { padding: 6px 12px; font-size: .9rem; }
+
+.langsel { font: inherit; font-weight: 400; color: var(--muted); background: transparent; border: 1px solid var(--line); border-radius: 8px; padding: 2px 6px; margin-left: 4px; }

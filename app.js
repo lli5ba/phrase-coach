@@ -4,7 +4,9 @@
 // ---------- setup ----------
 const DAY = 86400000;
 const $ = (id) => document.getElementById(id);
-const deck = window.DECK_JA; // later: pick a deck per language setting
+const DECKS = window.PHRASE_DECKS || [];
+const LANG_KEY = 'phrasecoach.lang';
+const deck = DECKS.find((d) => d.code === localStorage.getItem(LANG_KEY)) || DECKS[0];
 const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
 const norm = deck.normalize;
 const bars = (s) => s.replace(/\|/g, '');
@@ -17,6 +19,9 @@ const DEFAULTS = {
 const KEY = `phrasecoach.${deck.code}`;
 const load = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } };
 let settings = Object.assign({}, DEFAULTS, load('phrasecoach.settings', {}));
+// The target-language voice is chosen per language (older versions only had a Japanese one).
+if (settings.jaVoice && settings.voice_ja === undefined) settings.voice_ja = settings.jaVoice;
+const targetVoice = () => settings[`voice_${deck.code}`] || '';
 let progress = load(KEY + '.progress', {});
 let disabledCats = load(KEY + '.disabledCats', []);
 const saveSettings = () => localStorage.setItem('phrasecoach.settings', JSON.stringify(settings));
@@ -97,6 +102,7 @@ function matchScore(heardList, ph) {
     const h = norm(raw);
     if (!h) continue;
     for (const t of targets) {
+      if (deck.match) { best = Math.max(best, deck.match(h, t)); continue; } // the deck's own grading
       let s = h === t ? 1 : 1 - lev(h, t) / Math.max(h.length, t.length);
       if (h.length > t.length && h.includes(t)) s = Math.max(s, 0.95); // said a bit extra, e.g. "えっと…"
       best = Math.max(best, s);
@@ -117,7 +123,7 @@ function commandOf(heardList) {
 let voices = [];
 function loadVoices() { voices = speechSynthesis.getVoices(); renderVoiceSelects(); }
 function pickVoice(lang) {
-  const want = lang === 'en' ? settings.enVoice : settings.jaVoice;
+  const want = lang === 'en' ? settings.enVoice : targetVoice();
   const prefix = lang === 'en' ? 'en' : deck.speechLang.slice(0, 2);
   return voices.find((v) => v.name === want)
     || voices.find((v) => v.lang.replace('_', '-').startsWith(lang === 'en' ? 'en-US' : deck.speechLang) && v.localService)
@@ -292,7 +298,7 @@ async function runCard(item, my) {
   await prompt(my, ph);
   let repeats = 0;
   for (;;) {
-    setStatus(cur.attempt ? 'Your turn — try again' : 'Your turn — say it in Japanese');
+    setStatus(cur.attempt ? 'Your turn — try again' : `Your turn — say it in ${deck.name}`);
     const r = await hear(my, ph);
     if (r.kind === 'correct') return onCorrect(my, ph, cur.attempt);
     if (r.kind === 'repeat' && repeats < 3) { repeats++; setStatus('Again…'); await prompt(my, ph); continue; }
@@ -637,7 +643,7 @@ function renderVoiceSelects() {
       sel.append(o);
     });
   };
-  fill($('sJaVoice'), deck.speechLang.slice(0, 2), settings.jaVoice);
+  fill($('sJaVoice'), deck.speechLang.slice(0, 2), targetVoice());
   fill($('sEnVoice'), 'en', settings.enVoice);
 }
 
@@ -653,7 +659,7 @@ function bindSettings() {
   const set = (k, v) => { settings[k] = v; saveSettings(); renderSettings(); };
   $('sNew').onchange = (e) => set('newPerSession', Math.max(0, Math.min(50, parseInt(e.target.value, 10) || 0)));
   $('sStrict').onchange = (e) => set('strictness', parseFloat(e.target.value));
-  $('sJaVoice').onchange = (e) => set('jaVoice', e.target.value);
+  $('sJaVoice').onchange = (e) => set(`voice_${deck.code}`, e.target.value);
   $('sEnVoice').onchange = (e) => set('enVoice', e.target.value);
   $('sRate').oninput = (e) => set('rate', parseFloat(e.target.value));
   $('sListen').oninput = (e) => set('listenSecs', parseInt(e.target.value, 10));
@@ -662,7 +668,7 @@ function bindSettings() {
   $('btnTestVoice').onclick = async () => {
     speechSynthesis.cancel();
     await speak('How do you say hello?', 'en');
-    await speak('こんにちは', 'ja');
+    await speak(deck.testPhrase, 'ja');
   };
   $('btnTestMic').onclick = async () => {
     if (running) pause();
@@ -696,7 +702,7 @@ function bindSettings() {
     if (!confirm(syncCfg.token ? 'Erase all progress for this language on every synced device? This cannot be undone.' : 'Erase all progress for this language? This cannot be undone.')) return;
     stopActivity(); progress = {}; queue = []; cur = null; saveProgress(); clearCard();
     if (syncCfg.token) syncNow({ overwrite: true });
-    $('en').textContent = 'Press Start, then answer out loud in Japanese.';
+    $('en').textContent = `Press Start, then answer out loud in ${deck.name}.`;
     renderAll();
   };
 }
@@ -864,7 +870,25 @@ function bindSync() {
 }
 
 // ---------- init ----------
-$('langName').textContent = `· ${deck.name}`;
+// language picker: each language keeps its own progress; switching reloads the page
+for (const d of DECKS) {
+  const o = document.createElement('option');
+  o.value = d.code; o.textContent = d.name; o.selected = d === deck;
+  $('langSel').append(o);
+}
+$('langSel').onchange = (e) => {
+  stopActivity();
+  localStorage.setItem(LANG_KEY, e.target.value);
+  location.reload();
+};
+document.documentElement.lang = deck.code;
+$('en').textContent = `Press Start, then answer out loud in ${deck.name}.`;
+$('voiceLabel').firstChild.textContent = `${deck.name} voice `;
+$('romajiRow').classList.toggle('hidden', !deck.romanized);
+for (const [k, [say, sub]] of Object.entries(deck.commandHelp)) {
+  $(`cmd_${k}`).textContent = say;
+  $(`cmd_${k}_sub`).textContent = sub ? `(${sub})` : '';
+}
 const problems = [];
 if (!SR) problems.push('This browser has no speech recognition. Use Chrome (desktop or Android) or Safari.');
 if (!('speechSynthesis' in window)) problems.push('This browser cannot speak. Use Chrome or Safari.');

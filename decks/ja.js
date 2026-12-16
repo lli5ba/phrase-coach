@@ -280,10 +280,16 @@
       .replace(/[ァ-ヶ]/g, (ch) => String.fromCharCode(ch.charCodeAt(0) - 0x60));
   }
 
-  window.DECK_JA = {
+  const DECK_JA = {
     code: 'ja',
     name: 'Japanese',
     speechLang: 'ja-JP',
+    romanized: true,
+    testPhrase: 'こんにちは',
+    commandHelp: {
+      repeat: ['もう一回', 'mō ikkai'], giveup: ['わからない', 'wakaranai'],
+      skip: ['スキップ', 'sukippu'], stop: ['ストップ', 'sutoppu'],
+    },
     phrases,
     normalize,
     // Hands-free commands, matched only when the whole utterance is the command.
@@ -294,4 +300,6 @@
       stop: ['ストップ', '一時停止'],
     },
   };
+  window.DECK_JA = DECK_JA;
+  (window.PHRASE_DECKS = window.PHRASE_DECKS || []).push(DECK_JA);
 })();

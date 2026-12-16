@@ -16,7 +16,7 @@
 </head>
 <body>
 <header>
-  <div class="brand">Phrase Coach <span id="langName"></span></div>
+  <div class="brand">Phrase Coach <select id="langSel" class="langsel" aria-label="Language"></select></div>
   <nav>
     <button class="tab active" data-tab="practice">Practice</button>
     <button class="tab" data-tab="phrases">Phrases</button>
@@ -66,9 +66,9 @@
     <details class="tips">
       <summary>Hands-free commands &amp; tips</summary>
       <ul>
-        <li>Say <b>もう一回</b> <i>(mō ikkai)</i> to hear the English prompt again.</li>
-        <li>Say <b>わからない</b> <i>(wakaranai)</i> to hear the answer.</li>
-        <li>Say <b>スキップ</b> <i>(sukippu)</i> to skip, <b>ストップ</b> <i>(sutoppu)</i> to pause.</li>
+        <li>Say <b id="cmd_repeat"></b> <i id="cmd_repeat_sub"></i> to hear the English prompt again.</li>
+        <li>Say <b id="cmd_giveup"></b> <i id="cmd_giveup_sub"></i> to hear the answer.</li>
+        <li>Say <b id="cmd_skip"></b> <i id="cmd_skip_sub"></i> to skip, <b id="cmd_stop"></b> <i id="cmd_stop_sub"></i> to pause.</li>
         <li>Miss once: try again. Miss twice: you hear the first word slowly. Miss three times: you hear the whole phrase and repeat it.</li>
         <li>If it marks you wrong but you were right, tap <b>I said it right</b>. It remembers what it heard and accepts it next time.</li>
         <li>Earbuds with a mic make recognition much more reliable, and stop the app from hearing itself.</li>
@@ -95,7 +95,7 @@
           <option value="0.92">Strict</option>
         </select>
       </label>
-      <label>Japanese voice <select id="sJaVoice"></select></label>
+      <label id="voiceLabel">Japanese voice <select id="sJaVoice"></select></label>
       <label>English voice <select id="sEnVoice"></select></label>
       <label>Speaking speed <span id="sRateVal"></span>
         <input type="range" id="sRate" min="0.6" max="1.3" step="0.05">
@@ -103,7 +103,7 @@
       <label>Seconds to answer <span id="sListenVal"></span>
         <input type="range" id="sListen" min="4" max="15" step="1">
       </label>
-      <label class="check"><input type="checkbox" id="sRomaji"> Show romaji</label>
+      <label class="check" id="romajiRow"><input type="checkbox" id="sRomaji"> Show romaji</label>
       <label class="check"><input type="checkbox" id="sEcho"> Say the phrase back after a correct answer</label>
       <div class="row">
         <button id="btnTestVoice">Test voices</button>
@@ -142,6 +142,7 @@
 </main>
 
 <script src="decks/ja.js"></script>
+<script src="decks/es.js"></script>
 <script src="app.js"></script>
 </body>
 </html>
