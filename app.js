@@ -885,6 +885,7 @@ document.documentElement.lang = deck.code;
 $('en').textContent = `Press Start, then answer out loud in ${deck.name}.`;
 $('voiceLabel').firstChild.textContent = `${deck.name} voice `;
 $('romajiRow').classList.toggle('hidden', !deck.romanized);
+$('romajiRow').lastChild.textContent = ` Show ${deck.romanLabel || 'romaji'}`;
 for (const [k, [say, sub]] of Object.entries(deck.commandHelp)) {
   $(`cmd_${k}`).textContent = say;
   $(`cmd_${k}_sub`).textContent = sub ? `(${sub})` : '';
